@@ -1,0 +1,10 @@
+bin/
+obj/
+/packages/
+riderModule.iml
+/_ReSharper.Caches/
+# Rider / sistema
+.idea/
+.DS_Store
+# No hi ha cap línia *.db: la BD RefugiAnimals.db es puja al repo
+# perquè no hi ha seed i qui cloni el projecte la necessita per continuar

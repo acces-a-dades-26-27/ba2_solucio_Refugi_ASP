@@ -1,0 +1,34 @@
+@RefugiAnimalsASP_HostAddress = http://localhost:5163
+
+### a · Tots els animals (200)
+GET {{RefugiAnimalsASP_HostAddress}}/api/animals
+
+### b · Un animal (200)
+GET {{RefugiAnimalsASP_HostAddress}}/api/animals/1
+
+### b · No existeix (404)
+GET {{RefugiAnimalsASP_HostAddress}}/api/animals/999
+
+### c · Gossos disponibles (200), també amb GOS
+GET {{RefugiAnimalsASP_HostAddress}}/api/animals/disponibles/gos
+
+### c · Espècie que no existeix (400)
+GET {{RefugiAnimalsASP_HostAddress}}/api/animals/disponibles/drac
+
+### d · Per xip (200)
+GET {{RefugiAnimalsASP_HostAddress}}/api/animals/xip/724098100000001
+
+### d · Xip que no existeix (404)
+GET {{RefugiAnimalsASP_HostAddress}}/api/animals/xip/724098100000099
+
+### e · Animals d'un adoptant (200)
+GET {{RefugiAnimalsASP_HostAddress}}/api/adoptants/12345678Z/animals
+
+### e · Adoptant que no existeix (404)
+GET {{RefugiAnimalsASP_HostAddress}}/api/adoptants/00000000T/animals
+
+### f · Cerca per nom (200): Luna i Lluna
+GET {{RefugiAnimalsASP_HostAddress}}/api/animals/cerca?text=lu
+
+### f · Text massa curt (400)
+GET {{RefugiAnimalsASP_HostAddress}}/api/animals/cerca?text=l
