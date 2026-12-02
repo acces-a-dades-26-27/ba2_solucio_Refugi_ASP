@@ -32,3 +32,111 @@ GET {{RefugiAnimalsASP_HostAddress}}/api/animals/cerca?text=lu
 
 ### f · Text massa curt (400)
 GET {{RefugiAnimalsASP_HostAddress}}/api/animals/cerca?text=l
+
+### ================================================================
+### ASP · S2 · ALTES I ADOPCIONS
+### Compte: els 201, 204 i 200 canvien la BD. Si els repeteixes, el resultat canvia (409, 404...)
+### ================================================================
+
+### g · Crear un animal (201). Queda amb l'id següent (15 si la BD és la de S1)
+POST {{RefugiAnimalsASP_HostAddress}}/api/animals
+Content-Type: application/json
+
+{
+  "Nom": "Rex",
+  "Especie": "gos",
+  "EsFemella": false,
+  "DataNaixement": "2024-05-01",
+  "Pes": 25,
+  "CodiXip": "724098100000020"
+}
+
+### g · Pes 200 i codi de 10 xifres (400 automàtic, sense cap if)
+POST {{RefugiAnimalsASP_HostAddress}}/api/animals
+Content-Type: application/json
+
+{
+  "Nom": "Rex",
+  "Especie": "gos",
+  "EsFemella": false,
+  "DataNaixement": "2024-05-01",
+  "Pes": 200,
+  "CodiXip": "7240981000"
+}
+
+### g · Espècie que no existeix (400 del servei)
+POST {{RefugiAnimalsASP_HostAddress}}/api/animals
+Content-Type: application/json
+
+{
+  "Nom": "Smaug",
+  "Especie": "drac",
+  "EsFemella": false,
+  "DataNaixement": "2024-05-01",
+  "Pes": 50,
+  "CodiXip": "724098100000021"
+}
+
+### g · Xip que ja és de la Luna (409)
+POST {{RefugiAnimalsASP_HostAddress}}/api/animals
+Content-Type: application/json
+
+{
+  "Nom": "Clon",
+  "Especie": "gos",
+  "EsFemella": true,
+  "DataNaixement": "2024-05-01",
+  "Pes": 20,
+  "CodiXip": "724098100000001"
+}
+
+### h · Esborrar el Rex que acabem de crear (204). Després el GET b dona 404
+DELETE {{RefugiAnimalsASP_HostAddress}}/api/animals/15
+
+### h · No existeix (404)
+DELETE {{RefugiAnimalsASP_HostAddress}}/api/animals/999
+
+### h · La Kira està adoptada (409)
+DELETE {{RefugiAnimalsASP_HostAddress}}/api/animals/3
+
+### h · La Nala té cries (409)
+DELETE {{RefugiAnimalsASP_HostAddress}}/api/animals/10
+
+### i · L'adoptant no existeix (404)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/adoptants/00000000T/adopta/724098100000001
+
+### i · L'animal no existeix (404)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/adoptants/11223344B/adopta/724098100000099
+
+### i · La Kira ja està adoptada (409)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/adoptants/11223344B/adopta/724098100000003
+
+### i · La Luna és un gos i el Pau no té jardí (400)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/adoptants/87654321X/adopta/724098100000001
+
+### i · La Marta ja té 3 animals: no pot adoptar la Lluna (409)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/adoptants/12345678Z/adopta/724098100000006
+
+### i · La Laia adopta la Luna (200). La Luna perd la voluntària: ja no surt a la taula Cura
+PUT {{RefugiAnimalsASP_HostAddress}}/api/adoptants/11223344B/adopta/724098100000001
+
+### i · Comprovació: la Laia ara té la Coco i la Luna
+GET {{RefugiAnimalsASP_HostAddress}}/api/adoptants/11223344B/animals
+
+### j · Només el nom (200)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/animals/2?nom=Thorin
+
+### j · Només el pes (200)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/animals/2?pes=32.5
+
+### j · Els dos (200)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/animals/2?nom=Thor&pes=31
+
+### j · No arriba res (400)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/animals/2
+
+### j · Pes fora de rang (400)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/animals/2?pes=200
+
+### j · No existeix (404)
+PUT {{RefugiAnimalsASP_HostAddress}}/api/animals/999?nom=Ningu

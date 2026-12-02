@@ -16,7 +16,7 @@ public class AdoptantService
         _context = context;
     }
 
-    // ---- No cal per a aquesta entrega (ASP S1). Es descomenta a les sessions que ho facin servir ----
+    // ---- No cal per a aquesta entrega (ASP S2). Es descomenta a les sessions que ho facin servir ----
 //     // Nivell 1: per mostrar els adoptants, el Program ho demana al servei (com GetTots d'animals)
 //     public List<Adoptant> GetTots()
 //     {
@@ -38,66 +38,64 @@ public class AdoptantService
         return new OkObjectResult(adoptant.Animals);    // 200
     }
 
-    // ---- No cal per a aquesta entrega (ASP S1). Es descomenta a les sessions que ho facin servir ----
-//     // Nivell 1 · c (+ regla dels 3 animals del nivell 2)
-//     // Rep el DNI i el CODI del xip (string), no els ID: és el que coneix qui ve al refugi.
-//     // Cada comprovació, el seu missatge: així al Program es veu quin return false s'ha provat.
-//     public bool Adoptar(string dni, string codiXip)
-//     {
-//         // Busquem per un camp que no és la clau, com a la pista (Nom del curs)
-//         Adoptant? adoptant = _context.Adoptant.FirstOrDefault(a => a.DNI == dni);
-//         if (adoptant == null)
-//         {
-//             Console.WriteLine($"No es pot adoptar: no hi ha cap adoptant amb el DNI {dni}");
-//             return false;
-//         }
-//
-//         Animal? animal = _context.Animal.FirstOrDefault(a => a.Xip.Codi == codiXip);
-//         if (animal == null)
-//         {
-//             Console.WriteLine($"No es pot adoptar: no hi ha cap animal amb el xip {codiXip}");
-//             return false;
-//         }
-//
-//         // N'hi ha prou amb EstaAdoptat. Res de animal.Adoptant.Animals.Contains(animal):
-//         // si l'animal no està adoptat, animal.Adoptant és null i peta (NullReferenceException)
-//         if (animal.EstaAdoptat)
-//         {
-//             Console.WriteLine($"No es pot adoptar: {animal.Nom} ja està adoptat");
-//             return false;
-//         }
-//
-//         // Especie és un enum: es compara amb Especie.GOS.
-//         // animal.Especie.Equals("GOS") compara un enum amb un string i sempre dona false
-//         if (animal.Especie == Especie.GOS && !adoptant.TeJardi)
-//         {
-//             Console.WriteLine($"No es pot adoptar: {animal.Nom} és un gos i {adoptant.Nom} no té jardí");
-//             return false;
-//         }
-//
-//         // Nivell 2. adoptant.Animals el carrega el lazy loading.
-//         // També val: _context.Animal.Count(a => a.Adoptant == adoptant) (el recompte el fa la BD)
-//         if (adoptant.Animals.Count >= MAX_ANIMALS)
-//         {
-//             Console.WriteLine($"No es pot adoptar: {adoptant.Nom} ja té {MAX_ANIMALS} animals adoptats");
-//             return false;
-//         }
-//
-//         animal.Adoptant = adoptant;             // relacionar: EF omple la columna AdoptantID
-//         animal.EstaAdoptat = true;
-//         animal.DataAdopcio = DateTime.Today;
-//
-//         // P3 · Un animal adoptat deixa de tenir voluntaris: Clear() esborra totes les seves files de Cura.
-//         // Els voluntaris no s'esborren, només la relació.
-//         // Així NO: foreach (Voluntari v in animal.Voluntaris) { animal.Voluntaris.Remove(v); }
-//         // treure elements de la llista que estàs recorrent peta (InvalidOperationException)
-//         animal.Voluntaris.Clear();
-//
-//         _context.SaveChanges();                 // el servei desa: sense això, a la BD no ha canviat res
-//         Console.WriteLine($"{adoptant.Nom} {adoptant.Cognoms} ha adoptat {animal.Nom}");
-//         return true;
-//     }
-//
+    // ASP · S2 · Nivell 2 · i · PUT /api/adoptants/{dni}/adopta/{codiXip}
+    // L'Adoptar del Refugi, descomentat i passat a API. Els canvis respecte de la versió de consola:
+    //   bool → async Task<IActionResult>, FirstOrDefault → await FirstOrDefaultAsync,
+    //   cada "Console.WriteLine + return false" → return amb el codi d'estat, SaveChanges → await SaveChangesAsync.
+    // Les comprovacions, en l'ordre de l'enunciat: un animal adoptat d'un gos sense jardí ha de donar 409, no 400
+    public async Task<IActionResult> Adoptar(string dni, string codiXip)
+    {
+        // Busquem per un camp que no és la clau: FindAsync només val per a l'AdoptantID
+        Adoptant? adoptant = await _context.Adoptant.FirstOrDefaultAsync(a => a.DNI == dni);
+        if (adoptant == null)
+        {
+            return new NotFoundObjectResult($"No hi ha cap adoptant amb el DNI {dni}");    // 404
+        }
+
+        Animal? animal = await _context.Animal.FirstOrDefaultAsync(a => a.Xip.Codi == codiXip);
+        if (animal == null)
+        {
+            return new NotFoundObjectResult($"No hi ha cap animal amb el xip {codiXip}");    // 404
+        }
+
+        // N'hi ha prou amb EstaAdoptat. Res de animal.Adoptant.Animals.Contains(animal):
+        // si l'animal no està adoptat, animal.Adoptant és null i peta (NullReferenceException) → 500
+        if (animal.EstaAdoptat)
+        {
+            return new ConflictObjectResult($"{animal.Nom} ja està adoptat");    // 409
+        }
+
+        // Especie és un enum: es compara amb Especie.GOS.
+        // animal.Especie.Equals("GOS") compara un enum amb un string i sempre dona false: el gos passa.
+        // 400 i no 409: és la petició la que no té sentit (aquest adoptant no pot tenir gossos)
+        if (animal.Especie == Especie.GOS && !adoptant.TeJardi)
+        {
+            return new BadRequestObjectResult($"{animal.Nom} és un gos i {adoptant.Nom} no té jardí");    // 400
+        }
+
+        // adoptant.Animals el carrega el lazy loading.
+        // >= i no >: amb > n'hi caben 4. També val: await _context.Animal.CountAsync(a => a.Adoptant == adoptant)
+        if (adoptant.Animals.Count >= MAX_ANIMALS)
+        {
+            return new ConflictObjectResult($"{adoptant.Nom} ja té {MAX_ANIMALS} animals adoptats");    // 409
+        }
+
+        animal.Adoptant = adoptant;             // relacionar: EF omple la columna AdoptantID
+        animal.EstaAdoptat = true;
+        animal.DataAdopcio = DateTime.Today;
+
+        // Un animal adoptat deixa de tenir voluntaris: Clear() esborra totes les seves files de Cura.
+        // Els voluntaris no s'esborren, només la relació.
+        // Així NO: foreach (Voluntari v in animal.Voluntaris) { animal.Voluntaris.Remove(v); }
+        // treure elements de la llista que estàs recorrent peta (InvalidOperationException)
+        animal.Voluntaris.Clear();
+
+        // Error típic: comprovar-ho tot, retornar el 200 i oblidar-se de desar. Es veu amb el GET de S1 (e)
+        await _context.SaveChangesAsync();
+        return new OkObjectResult($"{adoptant.Nom} {adoptant.Cognoms} ha adoptat {animal.Nom}");    // 200
+    }
+
+    // ---- No cal per a aquesta entrega (ASP S2). Es descomenta a les sessions que ho facin servir ----
 //     // Nivell 2 · d
 //     public bool Retornar(string codiXip)
 //     {

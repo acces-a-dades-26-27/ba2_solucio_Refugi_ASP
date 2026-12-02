@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RefugiAnimalsASP.Data;
+using RefugiAnimalsASP.DTOs;    // S2 · sense, "AnimalDTO could not be found"
 using RefugiAnimalsASP.Models;
 
 namespace RefugiAnimalsASP.Services;
@@ -99,7 +100,132 @@ public class AnimalService
         return new OkObjectResult(llista);      // 200
     }
 
-    // ---- No cal per a aquesta entrega (ASP S1). Es descomenta a les sessions que ho facin servir ----
+    // ================================================================
+    // ASP · S2 · ALTES I BAIXES
+    // Ara el servei també escriu a la BD: cada canvi acaba amb await _context.SaveChangesAsync().
+    // Sense, la resposta diu 201 o 204 però a la BD no ha canviat res (es veu amb el GET de S1)
+    // ================================================================
+
+    // Nivell 1 · g · POST /api/animals
+    // Quan s'executa això, el DTO ja ha passat les anotacions: el nom, el pes i el llarg del xip són bons
+    public async Task<IActionResult> CrearAnimal(AnimalDTO dto)
+    {
+        // L'espècie arriba com a text, igual que a GetDisponibles: la mateixa comprovació.
+        // Error típic: Enum.Parse sense Try, que amb "drac" llança una excepció i surt un 500, no un 400
+        if (!Enum.TryParse(dto.Especie, true, out Especie especie) || !Enum.IsDefined(especie))
+        {
+            return new BadRequestObjectResult($"L'espècie {dto.Especie} no existeix");     // 400
+        }
+
+        // El xip repetit es mira a TOTA la taula Xip, com a RegistrarCria.
+        // Si no es comprova, el Codi és únic i SaveChanges peta (DbUpdateException): surt un 500, no un 409.
+        // Així també val: _context.Animal.AnyAsync(a => a.Xip.Codi == dto.CodiXip)
+        if (await _context.Xip.AnyAsync(x => x.Codi == dto.CodiXip))
+        {
+            return new ConflictObjectResult($"Ja hi ha un animal amb el xip {dto.CodiXip}");    // 409
+        }
+
+        // Del DTO a l'entitat, camp a camp. El xip es crea DINS l'animal, com a les dades del Program:
+        // EF fa els dos INSERT i omple XipID sol. No cal _context.Xip.Add.
+        // Sense Xip no compila: a Animal és required.
+        // DataEntrada, EstaAdoptat, QuotaAdopcio... ja els posa el constructor d'Animal
+        Animal nou = new Animal
+        {
+            Nom = dto.Nom,
+            Especie = especie,          // l'enum, no dto.Especie (que és un string i no compila)
+            EsFemella = dto.EsFemella,
+            DataNaixement = dto.DataNaixement,
+            Pes = dto.Pes,
+            Xip = new Xip { Codi = dto.CodiXip }
+        };
+
+        _context.Animal.Add(nou);
+        await _context.SaveChangesAsync();      // aquí EF dona valor a nou.AnimalID
+
+        // 201 amb l'animal (ja amb el seu AnimalID). Error típic: new OkObjectResult(nou), que és 200
+        return new ObjectResult(nou) { StatusCode = 201 };     // 201
+    }
+
+    // Nivell 1 · h · DELETE /api/animals/{id}
+    public async Task<IActionResult> EsborrarAnimal(int id)
+    {
+        Animal? animal = await _context.Animal.FindAsync(id);
+        if (animal == null)
+        {
+            return new NotFoundObjectResult($"No existeix l'animal {id}");     // 404
+        }
+
+        // Un animal adoptat no es pot esborrar: és d'algú
+        if (animal.EstaAdoptat)
+        {
+            return new ConflictObjectResult($"{animal.Nom} està adoptat: no es pot esborrar");     // 409
+        }
+
+        // animal.Cries el carrega el lazy loading. Any() o Count > 0, no != null:
+        // la col·lecció mai és null (constructor), i amb != null no s'atura mai
+        if (animal.Cries.Any())
+        {
+            return new ConflictObjectResult($"{animal.Nom} té cries: no es pot esborrar");     // 409
+        }
+
+        // L'animal I el seu xip. El xip s'ha de llegir ABANS de treure l'animal (animal.Xip, lazy loading).
+        // Error típic: esborrar només l'animal. La relació és Restrict i la FK és a Animal:
+        // el xip es queda sol a la taula i, si tornes a crear un animal amb aquell codi, surt 409.
+        // Esborrar només el xip tampoc: l'animal encara l'apunta i el SaveChanges peta (FOREIGN KEY).
+        // Els dos alhora sí: EF esborra primer l'animal i després el xip.
+        // Les seves visites (Cascade) i les seves files de Cura (N-M) les esborra la BD soles
+        Xip xip = animal.Xip;
+        _context.Animal.Remove(animal);
+        _context.Xip.Remove(xip);
+        await _context.SaveChangesAsync();      // sense això retorna 204 però no esborra
+
+        // 204 SENSE body. Error típic: new NoContentResult() amb un missatge (no n'accepta)
+        // o new OkObjectResult("Esborrat"), que és 200
+        return new NoContentResult();     // 204
+    }
+
+    // Nivell 3 · j · PUT /api/animals/{id}?nom=...&pes=...
+    // Tots dos amb ?: el que no arriba és null i vol dir "no el toquis".
+    // Error típic: double pes sense ?. Si no arriba, val 0, i no es pot saber si l'han enviat o no
+    public async Task<IActionResult> ModificarAnimal(int id, string? nom, double? pes)
+    {
+        // && i no ||: el 400 és quan no arriba CAP dels dos.
+        // Amb || un PUT només amb el nom (o només amb el pes) donaria 400
+        if (nom == null && pes == null)
+        {
+            return new BadRequestObjectResult("Cal enviar el nom, el pes o tots dos");     // 400
+        }
+
+        // El pes només es comprova si ha arribat. Aquí no hi ha DTO: el [Range] no es fa sol.
+        // (També valdria posar [Range(0.1, 100)] al paràmetre del controller i deixar que el 400 el faci ASP.NET)
+        if (pes != null && (pes < 0.1 || pes > 100))
+        {
+            return new BadRequestObjectResult($"El pes {pes} és fora de rang: entre 0,1 i 100 kg");    // 400
+        }
+
+        // Aquí el 404 va després dels 400: els 400 no necessiten la BD. L'ordre contrari també es dona per bo
+        Animal? animal = await _context.Animal.FindAsync(id);
+        if (animal == null)
+        {
+            return new NotFoundObjectResult($"No existeix l'animal {id}");     // 404
+        }
+
+        // Cada camp, només si ha arribat. Error típic: animal.Nom = nom sense l'if.
+        // Si només s'envia el pes, Nom passa a null i el SaveChanges peta (NOT NULL): 500
+        if (nom != null)
+        {
+            animal.Nom = nom;
+        }
+        if (pes != null)
+        {
+            animal.Pes = pes.Value;     // double? a double: .Value. Sense, no compila
+        }
+
+        await _context.SaveChangesAsync();
+        return new OkObjectResult(animal);     // 200 amb l'animal ja canviat
+    }
+
+    // ---- No cal per a aquesta entrega (ASP S2). Es descomenta a les sessions que ho facin servir ----
 //     // ================================================================
 //     // P4 · FAMÍLIES
 //     // ================================================================

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using RefugiAnimalsASP.DTOs;    // S2 · el DTO del POST
 using RefugiAnimalsASP.Services;
 
 namespace RefugiAnimalsASP.Controllers;
@@ -55,5 +56,37 @@ public class AnimalsController : ControllerBase
     public async Task<IActionResult> CercaPerNom([FromQuery] string? text)
     {
         return await _animalService.CercaPerNom(text);
+    }
+
+    // ================================================================
+    // ASP · S2
+    // ================================================================
+
+    // g · POST /api/animals
+    // El DTO arriba del body sense posar [FromBody]: amb [ApiController], un objecte es llegeix del body.
+    // [ApiController] també valida les anotacions del DTO: si alguna falla, 400 i aquí ni s'entra.
+    // Error típic: rebre un Animal en lloc d'un AnimalDTO. Swagger demana l'AnimalID, la QuotaAdopcio...
+    // i no hi ha xip on posar el codi (és [JsonIgnore])
+    [HttpPost]
+    public async Task<IActionResult> CrearAnimal(AnimalDTO dto)
+    {
+        return await _animalService.CrearAnimal(dto);
+    }
+
+    // h · DELETE /api/animals/3
+    // Mateixa ruta que el GET b, però amb un altre verb: no es trepitgen
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> EsborrarAnimal(int id)
+    {
+        return await _animalService.EsborrarAnimal(id);
+    }
+
+    // j · PUT /api/animals/1?nom=Lunita&pes=23.5
+    // L'id ve de la ruta i el nom i el pes de després del ?: [FromQuery].
+    // Tots dos amb ?: si no, el que no s'envia o dona un 400 automàtic (string) o arriba com a 0 (double)
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> ModificarAnimal(int id, [FromQuery] string? nom, [FromQuery] double? pes)
+    {
+        return await _animalService.ModificarAnimal(id, nom, pes);
     }
 }
