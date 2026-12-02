@@ -32,7 +32,7 @@ public class AnimalDTO
     // Exactament 15: StringLength amb MinimumLength. [MaxLength(15)] sol deixa passar un codi de 10
     [Required]
     [StringLength(15, MinimumLength = 15)]
-    // Ampliació opcional: a la nostra BD hi ha un CHECK que només deixa dígits.
+    // Ampliació opcional: a la nostra BD hi ha un CHECK que només deixa dígits. Així els randoms de swagger surten alineats.
     // Sense aquesta anotació, 15 lletres passen la validació i el SaveChanges peta (500)
     [RegularExpression("^[0-9]{15}$")]
     public string CodiXip { get; set; } = "";
